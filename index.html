@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Premium Inventory Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background: #f3f4f6; }
+        @media print { 
+            .no-print { display: none !important; } 
+            body { background: white; padding: 0; }
+            .max-w-6xl { max-width: 100% !important; box-shadow: none !important; margin: 0; }
+        }
+        .chart-container { position: relative; height: 400px; width: 100%; }
+        #report-date { border: none; background: transparent; font-weight: 600; color: #2563eb; width: 100%; outline: none; height: 24px; }
+    </style>
+</head>
+
+<body class="p-6">
+<div id="dashboard-content" class="max-w-6xl mx-auto bg-white p-8 rounded-xl shadow-2xl">
+    <div class="flex justify-between items-center border-b pb-6 mb-8">
+        <div class="flex-1">
+            <h1 class="text-3xl font-bold text-slate-800 tracking-tight">Telematics Inventory</h1>
+            <div class="flex items-center mt-1 text-blue-600">
+                <span class="font-semibold mr-1 text-sm">Date:</span>
+                <div id="date-container" class="flex-1">
+                    <input type="text" id="report-date" placeholder="Click to enter date..." class="text-sm">
+                </div>
+            </div>
+        </div>
+        <div class="text-right">
+            <div class="text-[10px] uppercase text-blue-600 font-bold tracking-widest mb-1">Total Devices</div>
+            <div id="total-sum" class="text-4xl font-black text-slate-900 leading-none">0</div>
+        </div>
+    </div>
+
+    <div id="action-buttons" class="flex flex-wrap gap-3 mb-8 no-print">
+        <label class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg cursor-pointer transition-all font-semibold shadow-sm text-sm">
+            Upload Excel
+            <input type="file" id="excelInput" class="hidden" accept=".xlsx,.xls">
+        </label>
+        <button id="pdfBtn" onclick="exportToPDF()" class="bg-rose-500 hover:bg-rose-600 text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-all shadow-sm">Export PDF</button>
+        <button id="jpgBtn" onclick="exportToJPG()" class="bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-all shadow-sm">Save JPG</button>
+        <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2.5 rounded-lg font-semibold text-sm transition-all shadow-sm">Print</button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <div class="bg-blue-50 border border-blue-100 p-4 rounded-xl flex items-center gap-4">
+            <div class="w-12 h-12 flex items-center justify-center bg-blue-500 rounded-lg text-white shadow-md">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+            </div>
+            <div>
+                <div class="text-[10px] text-blue-600 font-bold uppercase tracking-wider">In Hand</div>
+                <div id="kpi-inhand" class="text-2xl font-bold text-slate-900">0</div>
+                <div id="perc-inhand" class="text-xs text-blue-500 font-medium">0%</div>
+            </div>
+        </div>
+
+        <div class="bg-orange-50 border border-orange-100 p-4 rounded-xl flex items-center gap-4">
+            <div class="w-12 h-12 flex items-center justify-center bg-orange-500 rounded-lg text-white shadow-md">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1" /></svg>
+            </div>
+            <div>
+                <div class="text-[10px] text-orange-600 font-bold uppercase tracking-wider">In Transit</div>
+                <div id="kpi-transit" class="text-2xl font-bold text-slate-900">0</div>
+                <div id="perc-transit" class="text-xs text-orange-500 font-medium">0%</div>
+            </div>
+        </div>
+
+        <div class="bg-emerald-50 border border-emerald-100 p-4 rounded-xl flex items-center gap-4">
+            <div class="w-12 h-12 flex items-center justify-center bg-emerald-500 rounded-lg text-white shadow-md">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            </div>
+            <div>
+                <div class="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">Rec'd Angul</div>
+                <div id="kpi-angul" class="text-2xl font-bold text-slate-900">0</div>
+                <div id="perc-angul" class="text-xs text-emerald-500 font-medium">0%</div>
+            </div>
+        </div>
+
+        <div class="bg-red-50 border border-red-100 p-4 rounded-xl flex items-center gap-4">
+            <div class="w-12 h-12 flex items-center justify-center bg-red-500 rounded-lg text-white shadow-md">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            </div>
+            <div>
+                <div class="text-[10px] text-red-600 font-bold uppercase tracking-wider">Loss/Dmg</div>
+                <div id="kpi-loss" class="text-2xl font-bold text-red-600">0</div>
+                <div id="perc-loss" class="text-xs text-red-400 font-medium">0%</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-8 items-start">
+        <div class="border border-slate-200 rounded-xl p-6 bg-slate-50/50">
+            <h3 class="font-bold mb-4 uppercase text-[10px] text-slate-500 tracking-[0.2em] text-center">Status Distribution</h3>
+            <div class="chart-container">
+                <canvas id="inventoryChart"></canvas>
+            </div>
+        </div>
+        <div class="overflow-hidden border border-slate-200 rounded-xl shadow-sm bg-white">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-800 text-white">
+                    <tr>
+                        <th class="p-3.5 text-left font-semibold">Category</th>
+                        <th class="p-3.5 text-right font-semibold">Units</th>
+                        <th class="p-3.5 text-right font-semibold">%</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body" class="divide-y divide-slate-100">
+                    <tr><td colspan="3" class="p-10 text-center text-gray-400 italic">Upload an Excel file...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+let inventoryChart;
+let globalTotal = 0;
+
+document.getElementById('report-date').value = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+document.getElementById('excelInput').addEventListener('change', handleFile);
+
+function handleFile(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(event){
+        const data = new Uint8Array(event.target.result);
+        const workbook = XLSX.read(data, {type:'array'});
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet);
+        processData(json);
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+function processData(data){
+    let categories = [];
+    let total = 0;
+    data.forEach(row => {
+        const name = row["DETAILS"] || row["Details"];
+        const value = parseInt(row["DEVICE"] || row["Device"]) || 0;
+        if(name && name.toLowerCase().includes("total")) total = value;
+        else if(name) categories.push({name, value});
+    });
+    if(total === 0) total = categories.reduce((sum, item) => sum + item.value, 0);
+    globalTotal = total;
+    document.getElementById("total-sum").innerText = total.toLocaleString();
+    updateKPIs(categories, total);
+    updateTable(categories, total);
+    updateChart(categories);
+}
+
+function updateKPIs(categories, total){
+    const find = (key) => (categories.find(c => c.name.toLowerCase().includes(key)) || {value:0}).value;
+    const lossVal = categories.filter(c => ["lost", "damage", "loss"].some(k => c.name.toLowerCase().includes(k))).reduce((s, c) => s + c.value, 0);
+    setKPI("kpi-inhand", "perc-inhand", find("in hand"), total);
+    setKPI("kpi-transit", "perc-transit", find("transit"), total);
+    setKPI("kpi-angul", "perc-angul", find("angul"), total);
+    setKPI("kpi-loss", "perc-loss", lossVal, total);
+}
+
+function setKPI(id, pid, value, total){
+    document.getElementById(id).innerText = value.toLocaleString();
+    document.getElementById(pid).innerText = total > 0 ? ((value/total)*100).toFixed(1) + "%" : "0%";
+}
+
+function updateTable(categories, total){
+    const tbody = document.getElementById("table-body");
+    tbody.innerHTML = categories.map(item => `
+        <tr class="hover:bg-slate-50 transition-colors">
+            <td class="p-3.5 text-slate-700 font-medium">${item.name}</td>
+            <td class="p-3.5 text-right font-bold text-slate-900">${item.value.toLocaleString()}</td>
+            <td class="p-3.5 text-right text-blue-600 font-semibold">${((item.value/total)*100).toFixed(1)}%</td>
+        </tr>`).join('');
+}
+
+const centerTextPlugin = {
+    id: 'centerText',
+    afterDraw: (chart) => {
+        const { ctx, chartArea: { top, bottom, left, right, width, height } } = chart;
+        ctx.save();
+        ctx.font = 'bold 22px Inter';
+        ctx.fillStyle = '#1e293b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(globalTotal.toLocaleString(), left + width / 2, top + height / 2 + 10);
+        ctx.font = 'bold 9px Inter';
+        ctx.fillStyle = '#64748b';
+        ctx.fillText('TOTAL DEVICES', left + width / 2, top + height / 2 - 12);
+        ctx.restore();
+    }
+};
+
+function updateChart(categories) {
+    const ctx = document.getElementById("inventoryChart").getContext("2d");
+    if (inventoryChart) inventoryChart.destroy();
+    const filtered = categories.filter(c => c.value > 0);
+
+    inventoryChart = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+            labels: filtered.map(c => c.name),
+            datasets: [{
+                data: filtered.map(c => c.value),
+                backgroundColor: ["#3b82f6", "#f97316", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4"],
+                borderWidth: 3,
+                borderColor: "#ffffff",
+                hoverOffset: 8
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '65%', 
+            layout: { padding: 25 },
+            plugins: {
+                legend: { position: "bottom", labels: { boxWidth: 10, padding: 12, font: { size: 10, weight: '600' } } },
+                datalabels: {
+                    color: "#fff",
+                    font: { weight: 'bold', size: 11 },
+                    anchor: 'center',
+                    align: 'center',
+                    formatter: (val, ctx) => {
+                        const sum = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                        const perc = (val / sum) * 100;
+                        return perc < 5 ? null : perc.toFixed(1) + "%";
+                    }
+                }
+            }
+        },
+        plugins: [ChartDataLabels, centerTextPlugin]
+    });
+}
+
+function prepareForExport() {
+    const dateInput = document.getElementById('report-date');
+    const container = document.getElementById('date-container');
+    const textVal = dateInput.value;
+    const span = document.createElement('span');
+    span.id = 'temp-date-text';
+    span.innerText = textVal;
+    span.className = 'text-sm font-semibold text-blue-600';
+    dateInput.style.display = 'none';
+    container.appendChild(span);
+}
+
+function cleanupAfterExport() {
+    const dateInput = document.getElementById('report-date');
+    const tempSpan = document.getElementById('temp-date-text');
+    if(tempSpan) tempSpan.remove();
+    dateInput.style.display = 'block';
+    document.getElementById('action-buttons').style.display = 'flex';
+}
+
+async function exportToPDF() {
+    const element = document.getElementById('dashboard-content');
+    const btn = document.getElementById('pdfBtn');
+    const originalText = btn.innerText;
+    
+    btn.innerText = "Processing...";
+    btn.disabled = true;
+    document.getElementById('action-buttons').style.display = 'none';
+    prepareForExport();
+
+    const opt = {
+        margin: 0.2,
+        filename: `Inventory_Report_${new Date().getTime()}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, letterRendering: true },
+        jsPDF: { unit: 'in', format: 'a4', orientation: 'landscape' }
+    };
+
+    try {
+        // Strict sequence: Create worker -> save -> then cleanup
+        await html2pdf().set(opt).from(element).save();
+        // Give browser 1 second to handle the file download
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    } catch (err) {
+        console.error("PDF Export Error:", err);
+        alert("Failed to generate PDF. Please try again.");
+    } finally {
+        cleanupAfterExport();
+        btn.innerText = originalText;
+        btn.disabled = false;
+    }
+}
+
+async function exportToJPG() {
+    const element = document.getElementById('dashboard-content');
+    const btn = document.getElementById('jpgBtn');
+    document.getElementById('action-buttons').style.display = 'none';
+    prepareForExport();
+
+    try {
+        const canvas = await html2canvas(element, { scale: 3, useCORS: true });
+        const link = document.createElement('a');
+        link.download = `Inventory_${new Date().getTime()}.jpg`;
+        link.href = canvas.toDataURL('image/jpeg', 0.95);
+        link.click();
+    } finally { 
+        cleanupAfterExport();
+    }
+}
+</script>
+</body>
+</html>
+
